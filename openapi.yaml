@@ -1,0 +1,1194 @@
+openapi: 3.0.3
+info:
+  title: Gnolldeep API
+  description: API for the Gnolldeep dungeon crawler game
+  version: 1.0.0
+
+servers:
+  - url: /
+    description: Default server
+
+security:
+  - bearerAuth: []
+  - apiKeyAuth: []
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      description: Returns OK if the server is running
+      operationId: healthCheck
+      security: []
+      responses:
+        '200':
+          description: Server is healthy
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: OK
+
+  /auth/discord/login:
+    get:
+      summary: Initiate Discord OAuth login
+      description: Redirects to Discord OAuth login page
+      operationId: discordLogin
+      security: []
+      responses:
+        '302':
+          description: Redirect to Discord OAuth
+        '503':
+          description: Discord OAuth not configured
+
+  /auth/discord/callback:
+    get:
+      summary: Discord OAuth callback
+      description: Handles Discord OAuth callback and redirects with JWT token
+      operationId: discordCallback
+      security: []
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+          description: OAuth state parameter
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+          description: OAuth authorization code
+      responses:
+        '302':
+          description: Redirect to frontend with JWT token
+        '400':
+          description: Invalid state parameter
+        '500':
+          description: Token exchange failure
+
+  /auth/google/login:
+    get:
+      summary: Initiate Google OAuth login
+      description: Redirects to Google OAuth login page
+      operationId: googleLogin
+      security: []
+      responses:
+        '302':
+          description: Redirect to Google OAuth
+        '503':
+          description: Google OAuth not configured
+
+  /auth/google/callback:
+    get:
+      summary: Google OAuth callback
+      description: Handles Google OAuth callback and redirects with JWT token
+      operationId: googleCallback
+      security: []
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+          description: OAuth state parameter
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+          description: OAuth authorization code
+      responses:
+        '302':
+          description: Redirect to frontend with JWT token
+        '400':
+          description: Invalid state parameter
+        '500':
+          description: Token exchange failure
+
+  /api/me:
+    get:
+      summary: Get current user
+      description: Returns the authenticated user's profile information
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Unauthorized
+        '404':
+          description: User not found
+        '500':
+          description: Server error
+
+  /api/keys:
+    get:
+      summary: List API keys
+      description: Returns all API keys for the authenticated user
+      operationId: listApiKeys
+      responses:
+        '200':
+          description: List of API keys
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApiKey'
+        '401':
+          description: Unauthorized
+        '500':
+          description: Server error
+
+    post:
+      summary: Create API key
+      description: Creates a new API key for the authenticated user
+      operationId: createApiKey
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                description:
+                  type: string
+                  description: Description for the API key
+                  default: API Key
+      responses:
+        '200':
+          description: Created API key (key value only returned once)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyWithSecret'
+        '400':
+          description: Invalid request body
+        '401':
+          description: Unauthorized
+        '500':
+          description: Creation failed
+
+    delete:
+      summary: Delete API key
+      description: Deletes an API key
+      operationId: deleteApiKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - key_id
+              properties:
+                key_id:
+                  type: string
+                  format: uuid
+                  description: ID of the API key to delete
+      responses:
+        '204':
+          description: API key deleted
+        '400':
+          description: Invalid request body or ID
+        '401':
+          description: Unauthorized
+        '404':
+          description: API key not found
+        '500':
+          description: Deletion failed
+
+  /api/characters:
+    get:
+      summary: List characters
+      description: Returns all characters for the authenticated user
+      operationId: listCharacters
+      responses:
+        '200':
+          description: List of characters
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CharacterListItem'
+        '401':
+          description: Unauthorized
+        '500':
+          description: Server error
+
+    post:
+      summary: Create character
+      description: Creates a new character for the authenticated user
+      operationId: createCharacter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - race
+              properties:
+                name:
+                  type: string
+                  description: Character name (must pass validation)
+                race:
+                  type: string
+                  format: uuid
+                  description: Race ID
+      responses:
+        '200':
+          description: Created character
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Character'
+        '400':
+          description: Invalid name, race, or character limit reached
+        '401':
+          description: Unauthorized
+        '500':
+          description: Creation failed
+
+  /api/characters/detail:
+    get:
+      summary: Get character details
+      description: Returns full details for a specific character
+      operationId: getCharacterDetail
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Character ID
+      responses:
+        '200':
+          description: Character details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CharacterDetail'
+        '400':
+          description: Invalid character ID
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Server error
+
+  /api/characters/inventory:
+    get:
+      summary: Get character inventory
+      description: Returns inventory items for a character
+      operationId: getCharacterInventory
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Character ID
+      responses:
+        '200':
+          description: Inventory items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryItem'
+        '400':
+          description: Invalid character ID
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Server error
+
+    post:
+      summary: Equip or unequip item
+      description: Equips or unequips an inventory item
+      operationId: equipItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - item_id
+                - equip
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                item_id:
+                  type: string
+                  format: uuid
+                equip:
+                  type: boolean
+                  description: True to equip, false to unequip
+      responses:
+        '200':
+          description: Updated inventory
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryItem'
+        '400':
+          description: Invalid request or unidentified item
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Operation failed
+
+  /api/characters/inventory/actions:
+    get:
+      summary: Get inventory actions
+      description: Returns available actions for inventory items
+      operationId: getInventoryActions
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Character ID
+      responses:
+        '200':
+          description: Available actions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryAction'
+        '400':
+          description: Invalid character ID
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Server error
+
+  /api/characters/inventory/drop:
+    post:
+      summary: Drop inventory item
+      description: Drops an item from character inventory
+      operationId: dropItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - item_id
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                item_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Updated inventory
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryItem'
+        '400':
+          description: Invalid request or item is equipped
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Drop failed
+
+  /api/races:
+    get:
+      summary: List races
+      description: Returns all available races
+      operationId: listRaces
+      responses:
+        '200':
+          description: List of races
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RaceListItem'
+        '401':
+          description: Unauthorized
+        '500':
+          description: Server error
+
+  /api/races/detail:
+    get:
+      summary: Get race details
+      description: Returns full details for a specific race
+      operationId: getRaceDetail
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Race ID
+      responses:
+        '200':
+          description: Race details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Race'
+        '400':
+          description: Missing race ID
+        '401':
+          description: Unauthorized
+        '404':
+          description: Race not found
+        '500':
+          description: Server error
+
+  /api/skills:
+    get:
+      summary: Get character skills
+      description: Returns skills for a character
+      operationId: getCharacterSkills
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Character ID
+      responses:
+        '200':
+          description: Character skills
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillsResponse'
+        '400':
+          description: Invalid character ID
+        '401':
+          description: Unauthorized
+        '404':
+          description: Skills not found
+        '500':
+          description: Server error
+
+    post:
+      summary: Update character skills
+      description: Updates skills for a character (must be in town)
+      operationId: updateCharacterSkills
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CharacterSkills'
+      responses:
+        '200':
+          description: Updated skills
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: integer
+                  minimum: 0
+                  maximum: 10
+        '400':
+          description: Invalid values or character not in town
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Update failed
+
+  /api/move:
+    post:
+      summary: Move character
+      description: Moves a character in a direction
+      operationId: moveCharacter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - direction
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                direction:
+                  type: string
+                  enum:
+                    - up
+                    - down
+                    - north
+                    - south
+                    - east
+                    - west
+      responses:
+        '200':
+          description: Movement result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoveResponse'
+        '400':
+          description: Invalid direction or movement blocked
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Update failed
+
+  /api/dungeon/map:
+    get:
+      summary: Get dungeon map
+      description: Returns the map for a dungeon level
+      operationId: getDungeonMap
+      parameters:
+        - name: level
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: Dungeon level
+      responses:
+        '200':
+          description: Dungeon map
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DungeonMap'
+        '400':
+          description: Missing or invalid level
+        '401':
+          description: Unauthorized
+        '500':
+          description: Server error
+
+  /api/action:
+    post:
+      summary: Perform action
+      description: Performs a combat or other action
+      operationId: performAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - action
+                - target_id
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                action:
+                  type: string
+                  description: Action to perform (e.g., 'melee_attack')
+                target_id:
+                  type: string
+                  format: uuid
+                  description: Target NPC ID
+      responses:
+        '200':
+          description: Action result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionResponse'
+        '400':
+          description: Invalid UUIDs
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Action failed
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from OAuth login
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: "API Key authentication. Format: 'ApiKey <your-api-key>'"
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        oauth_provider:
+          type: string
+        oauth_id:
+          type: string
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        last_login:
+          type: string
+          format: date-time
+        settings:
+          $ref: '#/components/schemas/UserSettings'
+
+    UserSettings:
+      type: object
+      properties:
+        max_characters:
+          type: integer
+
+    ApiKey:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    ApiKeyWithSecret:
+      allOf:
+        - $ref: '#/components/schemas/ApiKey'
+        - type: object
+          properties:
+            key:
+              type: string
+              description: The API key value (only returned once on creation)
+
+    CharacterListItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+
+    Character:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        race:
+          type: string
+        level:
+          type: integer
+        x:
+          type: integer
+        y:
+          type: integer
+        health:
+          type: integer
+        strength:
+          type: integer
+        dexterity:
+          type: integer
+        intelligence:
+          type: integer
+        wisdom:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    CharacterDetail:
+      allOf:
+        - $ref: '#/components/schemas/Character'
+        - type: object
+          properties:
+            state:
+              $ref: '#/components/schemas/CharacterState'
+            exit_d:
+              type: boolean
+            exit_u:
+              type: boolean
+            exit_n:
+              type: boolean
+            exit_s:
+              type: boolean
+            exit_e:
+              type: boolean
+            exit_w:
+              type: boolean
+
+    CharacterState:
+      type: object
+      properties:
+        room_contents:
+          $ref: '#/components/schemas/RoomContents'
+        damage:
+          type: integer
+        cooldowns:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cooldown'
+
+    RoomContents:
+      type: object
+      properties:
+        npcs:
+          type: array
+          items:
+            $ref: '#/components/schemas/NPC'
+        resource_node:
+          $ref: '#/components/schemas/ResourceNode'
+          nullable: true
+
+    NPC:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        health:
+          type: integer
+        health_initial:
+          type: integer
+        strength:
+          type: integer
+        dexterity:
+          type: integer
+        intelligence:
+          type: integer
+        wisdom:
+          type: integer
+        value:
+          type: integer
+        image:
+          type: string
+        is_hostile:
+          type: boolean
+
+    ResourceNode:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        quantity:
+          type: integer
+        state:
+          type: object
+          additionalProperties: true
+
+    Cooldown:
+      type: object
+      properties:
+        name:
+          type: string
+        turns_remaining:
+          type: integer
+
+    InventoryItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        character_id:
+          type: string
+          format: uuid
+        item_id:
+          type: string
+          format: uuid
+        item_name:
+          type: string
+        item_description:
+          type: string
+        equipped:
+          type: boolean
+        state:
+          type: object
+          additionalProperties: true
+          description: Item-specific properties (durability, damage, armour, etc.)
+
+    InventoryAction:
+      type: object
+      properties:
+        item_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        image:
+          type: string
+        description:
+          type: string
+
+    RaceListItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+
+    Race:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        health:
+          type: integer
+        strength:
+          type: integer
+        dexterity:
+          type: integer
+        intelligence:
+          type: integer
+        wisdom:
+          type: integer
+
+    SkillsResponse:
+      type: object
+      properties:
+        skills:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillDefinition'
+        character_skills:
+          $ref: '#/components/schemas/CharacterSkills'
+
+    SkillDefinition:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        display_name:
+          type: string
+        category:
+          type: string
+        description:
+          type: string
+
+    CharacterSkills:
+      type: object
+      properties:
+        character_id:
+          type: string
+          format: uuid
+        max_skills:
+          type: integer
+        total_points_used:
+          type: integer
+        projectiles:
+          type: integer
+          minimum: 0
+          maximum: 10
+        slashing:
+          type: integer
+          minimum: 0
+          maximum: 10
+        bludgeoning:
+          type: integer
+          minimum: 0
+          maximum: 10
+        magery:
+          type: integer
+          minimum: 0
+          maximum: 10
+        performance:
+          type: integer
+          minimum: 0
+          maximum: 10
+        summoning:
+          type: integer
+          minimum: 0
+          maximum: 10
+        piercing:
+          type: integer
+          minimum: 0
+          maximum: 10
+        elemental_fire:
+          type: integer
+          minimum: 0
+          maximum: 10
+        elemental_ice:
+          type: integer
+          minimum: 0
+          maximum: 10
+        elemental_lightning:
+          type: integer
+          minimum: 0
+          maximum: 10
+        anatomy:
+          type: integer
+          minimum: 0
+          maximum: 10
+        parrying:
+          type: integer
+          minimum: 0
+          maximum: 10
+        evasion:
+          type: integer
+          minimum: 0
+          maximum: 10
+        fortitude:
+          type: integer
+          minimum: 0
+          maximum: 10
+        vitality:
+          type: integer
+          minimum: 0
+          maximum: 10
+        battle_tactics:
+          type: integer
+          minimum: 0
+          maximum: 10
+        preservation:
+          type: integer
+          minimum: 0
+          maximum: 10
+        inspiration:
+          type: integer
+          minimum: 0
+          maximum: 10
+        intimidation:
+          type: integer
+          minimum: 0
+          maximum: 10
+        pacification:
+          type: integer
+          minimum: 0
+          maximum: 10
+        skinning:
+          type: integer
+          minimum: 0
+          maximum: 10
+        butchery:
+          type: integer
+          minimum: 0
+          maximum: 10
+        mining:
+          type: integer
+          minimum: 0
+          maximum: 10
+        geology:
+          type: integer
+          minimum: 0
+          maximum: 10
+        woodcutting:
+          type: integer
+          minimum: 0
+          maximum: 10
+        forestry:
+          type: integer
+          minimum: 0
+          maximum: 10
+        fishing:
+          type: integer
+          minimum: 0
+          maximum: 10
+        marine_biology:
+          type: integer
+          minimum: 0
+          maximum: 10
+        foraging:
+          type: integer
+          minimum: 0
+          maximum: 10
+        ecology:
+          type: integer
+          minimum: 0
+          maximum: 10
+        blacksmithing:
+          type: integer
+          minimum: 0
+          maximum: 10
+        metallurgy:
+          type: integer
+          minimum: 0
+          maximum: 10
+        alchemy:
+          type: integer
+          minimum: 0
+          maximum: 10
+        chemistry:
+          type: integer
+          minimum: 0
+          maximum: 10
+        cooking:
+          type: integer
+          minimum: 0
+          maximum: 10
+        nutrition:
+          type: integer
+          minimum: 0
+          maximum: 10
+        leatherworking:
+          type: integer
+          minimum: 0
+          maximum: 10
+        tanning:
+          type: integer
+          minimum: 0
+          maximum: 10
+        enchanting:
+          type: integer
+          minimum: 0
+          maximum: 10
+        arcane_theory:
+          type: integer
+          minimum: 0
+          maximum: 10
+        perception:
+          type: integer
+          minimum: 0
+          maximum: 10
+        stealth:
+          type: integer
+          minimum: 0
+          maximum: 10
+        survival:
+          type: integer
+          minimum: 0
+          maximum: 10
+        athletics:
+          type: integer
+          minimum: 0
+          maximum: 10
+
+    MoveResponse:
+      type: object
+      properties:
+        level:
+          type: integer
+        x:
+          type: integer
+        y:
+          type: integer
+        exit_u:
+          type: boolean
+        exit_d:
+          type: boolean
+        exit_n:
+          type: boolean
+        exit_s:
+          type: boolean
+        exit_e:
+          type: boolean
+        exit_w:
+          type: boolean
+        state:
+          $ref: '#/components/schemas/CharacterState'
+
+    DungeonMap:
+      type: object
+      properties:
+        level:
+          type: integer
+        rooms:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/Room'
+
+    Room:
+      type: object
+      properties:
+        x:
+          type: integer
+        y:
+          type: integer
+        exit_u:
+          type: boolean
+        exit_d:
+          type: boolean
+        exit_n:
+          type: boolean
+        exit_s:
+          type: boolean
+        exit_e:
+          type: boolean
+        exit_w:
+          type: boolean
+        biome:
+          type: string
+        description:
+          type: string
+
+    ActionResponse:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            type: string
+        character:
+          $ref: '#/components/schemas/CharacterDetail'
+        npc_died:
+          type: boolean
