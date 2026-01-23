@@ -10,7 +10,6 @@ servers:
 
 security:
   - bearerAuth: []
-  - apiKeyAuth: []
 
 paths:
   /health:
@@ -27,84 +26,6 @@ paths:
               schema:
                 type: string
                 example: OK
-
-  /auth/discord/login:
-    get:
-      summary: Initiate Discord OAuth login
-      description: Redirects to Discord OAuth login page
-      operationId: discordLogin
-      security: []
-      responses:
-        '302':
-          description: Redirect to Discord OAuth
-        '503':
-          description: Discord OAuth not configured
-
-  /auth/discord/callback:
-    get:
-      summary: Discord OAuth callback
-      description: Handles Discord OAuth callback and redirects with JWT token
-      operationId: discordCallback
-      security: []
-      parameters:
-        - name: state
-          in: query
-          required: true
-          schema:
-            type: string
-          description: OAuth state parameter
-        - name: code
-          in: query
-          required: true
-          schema:
-            type: string
-          description: OAuth authorization code
-      responses:
-        '302':
-          description: Redirect to frontend with JWT token
-        '400':
-          description: Invalid state parameter
-        '500':
-          description: Token exchange failure
-
-  /auth/google/login:
-    get:
-      summary: Initiate Google OAuth login
-      description: Redirects to Google OAuth login page
-      operationId: googleLogin
-      security: []
-      responses:
-        '302':
-          description: Redirect to Google OAuth
-        '503':
-          description: Google OAuth not configured
-
-  /auth/google/callback:
-    get:
-      summary: Google OAuth callback
-      description: Handles Google OAuth callback and redirects with JWT token
-      operationId: googleCallback
-      security: []
-      parameters:
-        - name: state
-          in: query
-          required: true
-          schema:
-            type: string
-          description: OAuth state parameter
-        - name: code
-          in: query
-          required: true
-          schema:
-            type: string
-          description: OAuth authorization code
-      responses:
-        '302':
-          description: Redirect to frontend with JWT token
-        '400':
-          description: Invalid state parameter
-        '500':
-          description: Token exchange failure
 
   /api/me:
     get:
@@ -124,83 +45,6 @@ paths:
           description: User not found
         '500':
           description: Server error
-
-  /api/keys:
-    get:
-      summary: List API keys
-      description: Returns all API keys for the authenticated user
-      operationId: listApiKeys
-      responses:
-        '200':
-          description: List of API keys
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ApiKey'
-        '401':
-          description: Unauthorized
-        '500':
-          description: Server error
-
-    post:
-      summary: Create API key
-      description: Creates a new API key for the authenticated user
-      operationId: createApiKey
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                description:
-                  type: string
-                  description: Description for the API key
-                  default: API Key
-      responses:
-        '200':
-          description: Created API key (key value only returned once)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiKeyWithSecret'
-        '400':
-          description: Invalid request body
-        '401':
-          description: Unauthorized
-        '500':
-          description: Creation failed
-
-    delete:
-      summary: Delete API key
-      description: Deletes an API key
-      operationId: deleteApiKey
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - key_id
-              properties:
-                key_id:
-                  type: string
-                  format: uuid
-                  description: ID of the API key to delete
-      responses:
-        '204':
-          description: API key deleted
-        '400':
-          description: Invalid request body or ID
-        '401':
-          description: Unauthorized
-        '404':
-          description: API key not found
-        '500':
-          description: Deletion failed
 
   /api/characters:
     get:
@@ -248,7 +92,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Character'
+                $ref: '#/components/schemas/CharacterDetail'
         '400':
           description: Invalid name, race, or character limit reached
         '401':
@@ -361,7 +205,7 @@ paths:
   /api/characters/inventory/actions:
     get:
       summary: Get inventory actions
-      description: Returns available actions for inventory items
+      description: Returns available actions for inventory items (consumables and equipped weapons)
       operationId: getInventoryActions
       parameters:
         - name: id
@@ -391,9 +235,50 @@ paths:
 
   /api/characters/inventory/drop:
     post:
-      summary: Drop inventory item
-      description: Drops an item from character inventory
-      operationId: dropItem
+      summary: Drop inventory items
+      description: Drops items from character inventory (permanently deletes them)
+      operationId: dropItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - item_ids
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                item_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Updated inventory
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryItem'
+        '400':
+          description: Invalid request or item is equipped
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Drop failed
+
+  /api/characters/inventory/use:
+    post:
+      summary: Use consumable item
+      description: Uses a consumable item from inventory (e.g., bandage, smoke bomb)
+      operationId: useItem
       requestBody:
         required: true
         content:
@@ -412,21 +297,50 @@ paths:
                   format: uuid
       responses:
         '200':
-          description: Updated inventory
+          description: Item used successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UseItemResponse'
+        '400':
+          description: Invalid request or item is not consumable
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character or item not found
+        '500':
+          description: Use failed
+
+  /api/characters/resources:
+    get:
+      summary: Get character resources
+      description: Returns resources carried by a character
+      operationId: getCharacterResources
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Character ID
+      responses:
+        '200':
+          description: Character resources
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/InventoryItem'
+                  $ref: '#/components/schemas/ResourceCount'
         '400':
-          description: Invalid request or item is equipped
+          description: Invalid character ID
         '401':
           description: Unauthorized
         '404':
           description: Character not found
         '500':
-          description: Drop failed
+          description: Server error
 
   /api/races:
     get:
@@ -514,7 +428,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CharacterSkills'
+              $ref: '#/components/schemas/CharacterSkillsUpdate'
       responses:
         '200':
           description: Updated skills
@@ -578,31 +492,34 @@ paths:
         '500':
           description: Update failed
 
-  /api/dungeon/map:
-    get:
-      summary: Get dungeon map
-      description: Returns the map for a dungeon level
-      operationId: getDungeonMap
+  /api/move/surrender:
+    post:
+      summary: Surrender
+      description: Character surrenders and respawns in town (counts as death, loses unbanked items)
+      operationId: surrender
       parameters:
-        - name: level
+        - name: id
           in: query
           required: true
           schema:
-            type: integer
-          description: Dungeon level
+            type: string
+            format: uuid
+          description: Character ID
       responses:
         '200':
-          description: Dungeon map
+          description: Surrender result
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DungeonMap'
+                $ref: '#/components/schemas/ActionResponse'
         '400':
-          description: Missing or invalid level
+          description: Character already in town
         '401':
           description: Unauthorized
+        '404':
+          description: Character not found
         '500':
-          description: Server error
+          description: Surrender failed
 
   /api/action:
     post:
@@ -646,6 +563,389 @@ paths:
         '500':
           description: Action failed
 
+  /api/dungeon/map:
+    get:
+      summary: Get dungeon map
+      description: Returns the map for a dungeon level
+      operationId: getDungeonMap
+      parameters:
+        - name: level
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: Dungeon level
+      responses:
+        '200':
+          description: Dungeon map
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DungeonMap'
+        '400':
+          description: Missing or invalid level
+        '401':
+          description: Unauthorized
+        '500':
+          description: Server error
+
+  /api/bank:
+    get:
+      summary: Get bank contents
+      description: Returns items and resources stored in the user's bank
+      operationId: getBankContents
+      responses:
+        '200':
+          description: Bank contents
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankContents'
+        '401':
+          description: Unauthorized
+        '500':
+          description: Server error
+
+  /api/bank/item/deposit:
+    post:
+      summary: Deposit items to bank
+      description: Deposits items from character inventory to the bank (character must be in town)
+      operationId: depositItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - item_ids
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                item_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '204':
+          description: Items deposited successfully
+        '400':
+          description: Invalid request or character not in town
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character or items not found
+        '500':
+          description: Deposit failed
+
+  /api/bank/item/withdraw:
+    post:
+      summary: Withdraw items from bank
+      description: Withdraws items from the bank to character inventory (character must be in town)
+      operationId: withdrawItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - item_ids
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                item_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '204':
+          description: Items withdrawn successfully
+        '400':
+          description: Invalid request or character not in town
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character or items not found
+        '500':
+          description: Withdrawal failed
+
+  /api/bank/resource/deposit:
+    post:
+      summary: Deposit resources to bank
+      description: Deposits resources from character to the bank (character must be in town)
+      operationId: depositResource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - resource_id
+                - count
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                resource_id:
+                  type: string
+                  format: uuid
+                count:
+                  type: integer
+                  minimum: 1
+      responses:
+        '204':
+          description: Resources deposited successfully
+        '400':
+          description: Invalid request or character not in town
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character or resource not found
+        '500':
+          description: Deposit failed
+
+  /api/bank/resource/withdraw:
+    post:
+      summary: Withdraw resources from bank
+      description: Withdraws resources from the bank to character (character must be in town)
+      operationId: withdrawResource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - resource_id
+                - count
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                resource_id:
+                  type: string
+                  format: uuid
+                count:
+                  type: integer
+                  minimum: 1
+      responses:
+        '204':
+          description: Resources withdrawn successfully
+        '400':
+          description: Invalid request or character not in town
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character or resource not found
+        '500':
+          description: Withdrawal failed
+
+  /api/shop/identify:
+    get:
+      summary: Get identifiable items
+      description: Returns unidentified items in character inventory and current gold
+      operationId: getIdentifiableItems
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Character ID
+      responses:
+        '200':
+          description: Identifiable items and gold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentifyShopResponse'
+        '400':
+          description: Invalid character ID
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Server error
+
+    post:
+      summary: Identify item
+      description: Identifies an item (costs gold based on item quality)
+      operationId: identifyItem
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Character ID
+        - name: item_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Item ID to identify
+      responses:
+        '200':
+          description: Item identified successfully
+        '400':
+          description: Invalid IDs or insufficient gold
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character or item not found
+        '500':
+          description: Identification failed
+
+  /api/shop/general/buy:
+    get:
+      summary: Get items for sale
+      description: Returns items available for purchase in the general store and current gold
+      operationId: getShopItems
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Character ID
+      responses:
+        '200':
+          description: Shop items and gold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopItemsResponse'
+        '400':
+          description: Invalid character ID
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Server error
+
+    post:
+      summary: Buy item
+      description: Purchases an item from the general store
+      operationId: buyItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - item_id
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                item_id:
+                  type: string
+                  format: uuid
+                count:
+                  type: integer
+                  minimum: 1
+                  default: 1
+      responses:
+        '200':
+          description: Purchase successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopTransactionResponse'
+        '400':
+          description: Invalid request or insufficient gold
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character or item not found
+        '500':
+          description: Purchase failed
+
+  /api/shop/general/sell:
+    get:
+      summary: Get sellable items
+      description: Returns items in character inventory that can be sold
+      operationId: getSellableItems
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Character ID
+      responses:
+        '200':
+          description: Sellable items and gold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopItemsResponse'
+        '400':
+          description: Invalid character ID
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character not found
+        '500':
+          description: Server error
+
+    post:
+      summary: Sell items
+      description: Sells items from character inventory to the general store
+      operationId: sellItems
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - character_id
+                - item_ids
+              properties:
+                character_id:
+                  type: string
+                  format: uuid
+                item_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Sale successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShopTransactionResponse'
+        '400':
+          description: Invalid request or items equipped
+        '401':
+          description: Unauthorized
+        '404':
+          description: Character or items not found
+        '500':
+          description: Sale failed
+
 components:
   securitySchemes:
     bearerAuth:
@@ -653,11 +953,6 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: JWT token obtained from OAuth login
-    apiKeyAuth:
-      type: apiKey
-      in: header
-      name: Authorization
-      description: "API Key authentication. Format: 'ApiKey <your-api-key>'"
 
   schemas:
     User:
@@ -690,31 +985,6 @@ components:
         max_characters:
           type: integer
 
-    ApiKey:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        description:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-        expires_at:
-          type: string
-          format: date-time
-          nullable: true
-
-    ApiKeyWithSecret:
-      allOf:
-        - $ref: '#/components/schemas/ApiKey'
-        - type: object
-          properties:
-            key:
-              type: string
-              description: The API key value (only returned once on creation)
-
     CharacterListItem:
       type: object
       properties:
@@ -724,7 +994,7 @@ components:
         name:
           type: string
 
-    Character:
+    CharacterDetail:
       type: object
       properties:
         id:
@@ -742,6 +1012,8 @@ components:
           type: integer
         health:
           type: integer
+        mana:
+          type: integer
         strength:
           type: integer
         dexterity:
@@ -750,29 +1022,33 @@ components:
           type: integer
         wisdom:
           type: integer
+        armour:
+          type: integer
+        magic_resist:
+          type: integer
+        avoidance:
+          type: integer
         created_at:
           type: string
           format: date-time
-
-    CharacterDetail:
-      allOf:
-        - $ref: '#/components/schemas/Character'
-        - type: object
-          properties:
-            state:
-              $ref: '#/components/schemas/CharacterState'
-            exit_d:
-              type: boolean
-            exit_u:
-              type: boolean
-            exit_n:
-              type: boolean
-            exit_s:
-              type: boolean
-            exit_e:
-              type: boolean
-            exit_w:
-              type: boolean
+        state:
+          $ref: '#/components/schemas/CharacterState'
+        exit_d:
+          type: boolean
+        exit_u:
+          type: boolean
+        exit_n:
+          type: boolean
+        exit_s:
+          type: boolean
+        exit_e:
+          type: boolean
+        exit_w:
+          type: boolean
+        equipped_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryItem'
 
     CharacterState:
       type: object
@@ -785,6 +1061,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Cooldown'
+        status_effects:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatusEffect'
 
     RoomContents:
       type: object
@@ -846,6 +1126,14 @@ components:
         turns_remaining:
           type: integer
 
+    StatusEffect:
+      type: object
+      properties:
+        name:
+          type: string
+        turns_remaining:
+          type: integer
+
     InventoryItem:
       type: object
       properties:
@@ -855,6 +1143,9 @@ components:
         character_id:
           type: string
           format: uuid
+        user_id:
+          type: string
+          format: uuid
         item_id:
           type: string
           format: uuid
@@ -862,12 +1153,18 @@ components:
           type: string
         item_description:
           type: string
+        item_type:
+          type: string
+          enum:
+            - weapon
+            - armor
+            - consumable
         equipped:
           type: boolean
         state:
           type: object
           additionalProperties: true
-          description: Item-specific properties (durability, damage, armour, etc.)
+          description: Item-specific properties (durability, damage, armour, value, quality, suffix, etc.)
 
     InventoryAction:
       type: object
@@ -881,6 +1178,17 @@ components:
           type: string
         description:
           type: string
+
+    ResourceCount:
+      type: object
+      properties:
+        resource_id:
+          type: string
+          format: uuid
+        resource:
+          type: string
+        count:
+          type: integer
 
     RaceListItem:
       type: object
@@ -944,6 +1252,103 @@ components:
           type: integer
         total_points_used:
           type: integer
+        projectiles:
+          type: integer
+        slashing:
+          type: integer
+        bludgeoning:
+          type: integer
+        magery:
+          type: integer
+        performance:
+          type: integer
+        summoning:
+          type: integer
+        piercing:
+          type: integer
+        elemental_fire:
+          type: integer
+        elemental_ice:
+          type: integer
+        elemental_lightning:
+          type: integer
+        anatomy:
+          type: integer
+        parrying:
+          type: integer
+        evasion:
+          type: integer
+        fortitude:
+          type: integer
+        vitality:
+          type: integer
+        battle_tactics:
+          type: integer
+        preservation:
+          type: integer
+        inspiration:
+          type: integer
+        intimidation:
+          type: integer
+        pacification:
+          type: integer
+        skinning:
+          type: integer
+        butchery:
+          type: integer
+        mining:
+          type: integer
+        geology:
+          type: integer
+        woodcutting:
+          type: integer
+        forestry:
+          type: integer
+        fishing:
+          type: integer
+        marine_biology:
+          type: integer
+        foraging:
+          type: integer
+        ecology:
+          type: integer
+        blacksmithing:
+          type: integer
+        metallurgy:
+          type: integer
+        alchemy:
+          type: integer
+        chemistry:
+          type: integer
+        cooking:
+          type: integer
+        nutrition:
+          type: integer
+        leatherworking:
+          type: integer
+        tanning:
+          type: integer
+        enchanting:
+          type: integer
+        arcane_theory:
+          type: integer
+        perception:
+          type: integer
+        stealth:
+          type: integer
+        survival:
+          type: integer
+        athletics:
+          type: integer
+
+    CharacterSkillsUpdate:
+      type: object
+      required:
+        - character_id
+      properties:
+        character_id:
+          type: string
+          format: uuid
         projectiles:
           type: integer
           minimum: 0
@@ -1192,3 +1597,63 @@ components:
           $ref: '#/components/schemas/CharacterDetail'
         npc_died:
           type: boolean
+
+    BankContents:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryItem'
+        resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResourceCount'
+
+    IdentifyShopResponse:
+      type: object
+      properties:
+        inventory:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryItem'
+        gold:
+          type: integer
+
+    ShopItemsResponse:
+      type: object
+      properties:
+        items:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/InventoryItem'
+          description: Items grouped by category (e.g., armor, weapon, consumable)
+        gold:
+          type: integer
+
+    ShopTransactionResponse:
+      type: object
+      properties:
+        inventory:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryItem'
+        gold:
+          type: integer
+
+    UseItemResponse:
+      type: object
+      properties:
+        character:
+          $ref: '#/components/schemas/CharacterDetail'
+        inventory:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryItem'
+        messages:
+          type: array
+          items:
+            type: string
+          description: Messages to display in system messages window
